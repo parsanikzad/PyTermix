@@ -30,6 +30,7 @@ dependencies = ["wcwidth>=0.2.13"]
 persian = ["arabic-reshaper>=3.0.0", "python-bidi>=0.4.2"]
 dev = ["pytest>=8.0", "build>=1.2", "twine>=5.0"]
 
+
 [project.urls]
 Homepage = "https://github.com/parsanikzad/pytermix"
 Repository = "https://github.com/parsanikzad/pytermix"
