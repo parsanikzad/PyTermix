@@ -2,12 +2,28 @@
 
 from __future__ import annotations
 
+import re
+import shutil
 import sys
+import textwrap
 from contextlib import contextmanager
 from typing import Iterator, TextIO
 
+from wcwidth import wcswidth
+
+from .colors import Color, Style, paint
 from .panel import panel
 from .progress import progress
+
+_ANSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+
+
+def _visible_width(value: str) -> int:
+    return max(0, wcswidth(_ANSI_RE.sub("", value)))
+
+
+def _pad_visible(value: str, width: int) -> str:
+    return value + " " * max(0, width - _visible_width(value))
 
 
 class DashboardPanel:
@@ -21,12 +37,16 @@ class DashboardPanel:
         *,
         width: int | None = None,
         border_color: str | None = None,
+        content_color: str | None = None,
+        bold: bool = False,
     ) -> None:
         self._dashboard = dashboard
         self.title = title
         self.content = content
         self.width = width
         self.border_color = border_color
+        self.content_color = content_color
+        self.bold = bold
 
     def update(self, content: object) -> None:
         """Replace the panel content and schedule a dashboard redraw."""
@@ -38,14 +58,8 @@ class DashboardProgress:
     """A progress bar that updates as part of its parent dashboard."""
 
     def __init__(
-        self,
-        dashboard: "Dashboard",
-        label: str,
-        current: int | float,
-        total: int | float,
-        *,
-        width: int,
-        color: str | None,
+        self, dashboard: "Dashboard", label: str, current: int | float,
+        total: int | float, *, width: int, color: str | None,
     ) -> None:
         if total <= 0:
             raise ValueError("total must be greater than zero")
@@ -58,12 +72,7 @@ class DashboardProgress:
         self.width = width
         self.color = color
 
-    def update(
-        self,
-        current: int | float,
-        *,
-        total: int | float | None = None,
-    ) -> None:
+    def update(self, current: int | float, *, total: int | float | None = None) -> None:
         """Update progress and schedule a dashboard redraw."""
         next_total = self.total if total is None else total
         if next_total <= 0:
@@ -74,31 +83,32 @@ class DashboardProgress:
 
 
 class Dashboard:
-    """Build a terminal dashboard from reusable UI components.
+    """Build a multi-column terminal dashboard with live components."""
 
-    Updates redraw in place when the output stream is an interactive TTY.
-    Use batch_update() to group several component updates into one redraw.
+    STATUS_COLORS = {
+        "success": Color.GREEN,
+        "warning": Color.YELLOW,
+        "error": Color.RED,
+        "info": Color.CYAN,
+    }
 
-    Example:
-        app = Dashboard("My Application")
-        status = app.add_panel("Status", "Starting...")
-        download = app.add_progress("Download", total=100)
-        app.run()
-
-        with app.batch_update():
-            status.update("Connected")
-            download.update(75)
-
-        app.stop()
-    """
-
-    def __init__(self, title: str, *, file: TextIO | None = None) -> None:
+    def __init__(
+        self, title: str, *, file: TextIO | None = None,
+        columns: int = 2, width: int | None = None, gap: int = 2,
+    ) -> None:
         if not isinstance(title, str) or not title.strip():
             raise ValueError("title must be a non-empty string")
+        if columns < 1:
+            raise ValueError("columns must be at least 1")
+        if width is not None and width < 20:
+            raise ValueError("width must be at least 20")
+        if gap < 0:
+            raise ValueError("gap must be zero or greater")
         self.title = title
-        # Resolve the default stream once so callers can inspect app.file and
-        # every TTY check/write uses the same stream.
         self.file: TextIO = sys.stdout if file is None else file
+        self.columns = columns
+        self.width = width
+        self.gap = gap
         self._components: list[DashboardPanel | DashboardProgress] = []
         self._running = False
         self._batch_depth = 0
@@ -106,14 +116,10 @@ class Dashboard:
         self._last_line_count = 0
 
     def add_panel(
-        self,
-        title: str,
-        content: object,
-        *,
-        width: int | None = None,
+        self, title: str, content: object, *, width: int | None = None,
         border_color: str | None = None,
     ) -> DashboardPanel:
-        """Add an information panel and return its update handle."""
+        """Add a regular information panel."""
         component = DashboardPanel(
             self, title, content, width=width, border_color=border_color
         )
@@ -121,16 +127,26 @@ class Dashboard:
         self._request_refresh()
         return component
 
+    def add_status(
+        self, label: str, value: str, *, status: str = "info",
+    ) -> DashboardPanel:
+        """Add a colored status card. status: success, warning, error, or info."""
+        if status not in self.STATUS_COLORS:
+            raise ValueError("status must be success, warning, error, or info")
+        component = DashboardPanel(
+            self, label, value, border_color=self.STATUS_COLORS[status],
+            content_color=self.STATUS_COLORS[status], bold=True,
+        )
+        self._components.append(component)
+        self._request_refresh()
+        return component
+
     def add_progress(
-        self,
-        label: str,
-        current: int | float = 0,
-        total: int | float = 100,
-        *,
-        width: int = 24,
+        self, label: str, current: int | float = 0,
+        total: int | float = 100, *, width: int = 24,
         color: str | None = None,
     ) -> DashboardProgress:
-        """Add a progress bar and return its update handle."""
+        """Add a progress bar."""
         component = DashboardProgress(
             self, label, current, total, width=width, color=color
         )
@@ -138,29 +154,49 @@ class Dashboard:
         self._request_refresh()
         return component
 
+    def _render_panel(self, component: DashboardPanel, width: int) -> str:
+        inner = max(1, width - 4)
+        content = str(component.content)
+        wrapped = []
+        for line in content.splitlines() or [""]:
+            wrapped.extend(textwrap.wrap(line, inner) or [""])
+        if component.content_color is not None:
+            wrapped = [
+                paint(line, color=component.content_color,
+                      styles=(Style.BOLD,) if component.bold else ())
+                for line in wrapped
+            ]
+        return panel(
+            "\n".join(wrapped), title=component.title,
+            width=width, border_color=component.border_color,
+        )
+
     def render(self) -> str:
-        """Return the dashboard as plain terminal text."""
+        """Return the dashboard as terminal text."""
+        terminal_width = self.width or shutil.get_terminal_size((80, 24)).columns
+        panel_items = [c for c in self._components if isinstance(c, DashboardPanel)]
+        progress_items = [c for c in self._components if isinstance(c, DashboardProgress)]
+        cell_width = max(10, (terminal_width - self.gap * (self.columns - 1)) // self.columns)
+        rows = []
+        for start in range(0, len(panel_items), self.columns):
+            group = panel_items[start:start + self.columns]
+            rendered = [self._render_panel(item, cell_width) for item in group]
+            split = [item.splitlines() for item in rendered]
+            height = max(map(len, split))
+            row = []
+            for line_index in range(height):
+                cells = []
+                for lines in split:
+                    line = lines[line_index] if line_index < len(lines) else ""
+                    cells.append(_pad_visible(line, cell_width))
+                row.append((" " * self.gap).join(cells).rstrip())
+            rows.append("\n".join(row))
         output = [panel(self.title, title="PyTermix Dashboard", padding=1)]
-        for component in self._components:
-            if isinstance(component, DashboardPanel):
-                output.append(
-                    panel(
-                        component.content,
-                        title=component.title,
-                        width=component.width,
-                        border_color=component.border_color,
-                    )
-                )
-            else:
-                output.append(
-                    progress(
-                        component.current,
-                        component.total,
-                        width=component.width,
-                        label=component.label,
-                        color=component.color,
-                    )
-                )
+        output.extend(rows)
+        output.extend(
+            progress(c.current, c.total, width=c.width, label=c.label, color=c.color)
+            for c in progress_items
+        )
         return "\n\n".join(output)
 
     def run(self, *, clear: bool = True) -> "Dashboard":
@@ -170,25 +206,16 @@ class Dashboard:
         return self
 
     def refresh(self, *, clear: bool = True) -> None:
-        """Render the current state.
-
-        Interactive terminals are updated in place. Non-interactive streams
-        receive a snapshot; component updates do not spam redirected output.
-        Call refresh() explicitly when a new snapshot is wanted.
-        """
+        """Render in place on TTYs, or write a snapshot to non-interactive streams."""
         stream = self.file
         is_tty = bool(getattr(stream, "isatty", lambda: False)())
         rendered = self.render()
         line_count = len(rendered.splitlines())
-
         if is_tty:
             if self._running and self._last_line_count:
-                # The cursor is on the line after the previous frame.
-                # Move to its first line and clear the old frame.
                 stream.write(f"\r\033[{self._last_line_count}A\033[J")
             elif clear:
                 stream.write("\033[2J\033[H")
-
         stream.write(rendered + "\n")
         stream.flush()
         self._last_line_count = line_count
