@@ -96,7 +96,9 @@ class Dashboard:
         if not isinstance(title, str) or not title.strip():
             raise ValueError("title must be a non-empty string")
         self.title = title
-        self.file = file
+        # Resolve the default stream once so callers can inspect app.file and
+        # every TTY check/write uses the same stream.
+        self.file: TextIO = sys.stdout if file is None else file
         self._components: list[DashboardPanel | DashboardProgress] = []
         self._running = False
         self._batch_depth = 0
@@ -174,7 +176,7 @@ class Dashboard:
         receive a snapshot; component updates do not spam redirected output.
         Call refresh() explicitly when a new snapshot is wanted.
         """
-        stream = self.file if self.file is not None else sys.stdout
+        stream = self.file
         is_tty = bool(getattr(stream, "isatty", lambda: False)())
         rendered = self.render()
         line_count = len(rendered.splitlines())
@@ -217,6 +219,5 @@ class Dashboard:
             self._refresh_if_interactive()
 
     def _refresh_if_interactive(self) -> None:
-        stream = self.file if self.file is not None else sys.stdout
-        if bool(getattr(stream, "isatty", lambda: False)()):
+        if bool(getattr(self.file, "isatty", lambda: False)()):
             self.refresh(clear=False)
