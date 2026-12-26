@@ -41,7 +41,6 @@ from pytermix import Terminal, panel, progress
 
 terminal = Terminal()
 terminal.print("Welcome to PyTermix!")
-
 print(panel("Your application is ready.", title="Status"))
 print(progress(7, 10, label="Loading"))
 ```
@@ -53,101 +52,68 @@ Use classic output when you want normal terminal text, or window mode for a fram
 ```python
 from pytermix import Terminal
 
-terminal = Terminal(
-    mode="window",
-    title="My Application",
-    theme="cyberpunk",
-    width=50,
-)
+terminal = Terminal(mode="window", title="My Application", theme="cyberpunk", width=50)
 terminal.print("Hello from PyTermix!")
 ```
 
-Available modes:
-
-- `classic` — writes plain text to the configured output stream.
-- `window` — renders content inside a Unicode terminal frame.
+Available modes: `classic` writes plain text; `window` renders a Unicode terminal frame.
 
 ## Themes
 
-PyTermix includes seven named theme presets:
-
-`midnight`, `dracula`, `cyberpunk`, `forest`, `sunset`, `nord`, and `monokai`.
-
-You can also customize a theme:
+PyTermix includes seven presets: `midnight`, `dracula`, `cyberpunk`, `forest`, `sunset`, `nord`, and `monokai`.
 
 ```python
 from pytermix import Theme, Terminal
 
-custom = Theme().with_overrides(
-    primary="#168BFF",
-    success="#00C98D",
-)
-
-terminal = Terminal(mode="window", theme=custom)
-terminal.print("Custom theme enabled")
+custom = Theme().with_overrides(primary="#168BFF", success="#00C98D")
+Terminal(mode="window", theme=custom).print("Custom theme enabled")
 ```
 
 ## Components
 
-The package provides reusable helpers for common CLI interfaces:
-
 | Component | Purpose |
 | --- | --- |
-| `panel()` | Display content inside a Unicode panel |
-| `banner()` | Create a framed banner |
-| `table()` | Render aligned terminal tables |
-| `progress()` | Create a progress bar |
-| `Spinner` | Show an animated spinner while work runs |
-| `prompt()` | Ask for text input |
-| `confirm()` | Ask a yes/no question |
-| `select()` / `menu()` | Let users choose from options |
-| `LiveBorder` | Render framed messages with optional animated colors |
-
-Example table:
-
-```python
-from pytermix import table
-
-print(table(
-    ["Task", "Status"],
-    [
-        ["Build", "Complete"],
-        ["Tests", "Passing"],
-    ],
-    title="Project",
-))
-```
+| `panel()` | Unicode information panel |
+| `banner()` | Framed banner |
+| `table()` | Aligned terminal table |
+| `progress()` | Progress bar |
+| `Spinner` | Animated activity indicator |
+| `prompt()` / `confirm()` | User input |
+| `select()` / `menu()` | Interactive choices |
+| `LiveBorder` | Framed messages with optional animated colors |
 
 ## Live dashboard (0.5.0 development)
 
-The upcoming `Dashboard` API combines panels and progress bars into one view. In an interactive terminal, updates are redrawn in place instead of printing a new dashboard below the previous one.
+Create multi-column terminal dashboards with live panels, colored status cards, and progress bars. Updates redraw in place in interactive terminals.
 
 ```python
-from pytermix import Dashboard
 import time
+from pytermix import Dashboard
 
-app = Dashboard("My Application")
-status = app.add_panel("Status", "Starting...")
-progress = app.add_progress("Download", total=100)
+app = Dashboard("Deployment Monitor", columns=2, width=80)
+api = app.add_status("API", "Online", status="success")
+database = app.add_status("Database", "Connected", status="success")
+worker = app.add_status("Worker", "Starting", status="warning")
+download = app.add_progress("Deployment", total=100, color="36")
 
 app.run()
-
 for value in range(0, 101, 10):
     with app.batch_update():
-        status.update(f"Downloading... {value}%")
-        progress.update(value)
-    time.sleep(0.2)
-
+        worker.update("Deploying" if value < 100 else "Ready")
+        download.update(value)
+    time.sleep(0.3)
 app.stop()
 ```
 
-Use `batch_update()` when changing multiple components together; the dashboard redraws once after the block. For non-interactive output streams (such as redirected logs), updates change the in-memory state without repeatedly appending snapshots. Call `refresh()` explicitly when you need another snapshot.
+- `columns` controls how many information panels appear on each row.
+- `width` sets the dashboard layout width; when omitted, the terminal width is detected.
+- `add_status(label, value, status=...)` supports `success`, `warning`, `error`, and `info`.
+- `batch_update()` groups changes into one redraw.
+- Non-interactive streams receive a snapshot; call `refresh()` for another snapshot.
 
-> This API is currently under development on the `feature/dashboard-0.5.0` branch. It is not part of the published 0.4.0 package yet.
+> Dashboard is under development on `feature/dashboard-0.5.0`; it is not included in the published 0.4.0 package.
 
 ## Colors and text effects
-
-Use `paint()` with the `Color` and `Style` enums to apply ANSI colors and text styles.
 
 ```python
 from pytermix import Color, Style, paint
@@ -155,23 +121,15 @@ from pytermix import Color, Style, paint
 print(paint("Build successful", color=Color.GREEN, styles=(Style.BOLD,)))
 ```
 
-Additional helpers include `bold()`, `underline()`, `red()`, `green()`, `yellow()`, `blue()`, and `cyan()`.
+Helpers include `bold()`, `underline()`, `red()`, `green()`, `yellow()`, `blue()`, and `cyan()`.
 
 ## Animations and Termi
 
-PyTermix includes small terminal-friendly effects such as `typing()`, `rainbow()`, `wave()`, `particles()`, and `celebration()`. The optional `Termi` companion provides a small terminal mascot.
-
-Animations can be disabled where supported, which is useful for tests, logs, and non-interactive environments.
+Effects include `typing()`, `rainbow()`, `wave()`, `particles()`, and `celebration()`. The optional `Termi` companion provides a small terminal mascot.
 
 ## Persian and RTL support
 
-Install the optional Persian dependencies:
-
-```bash
-pip install "pytermix[persian]"
-```
-
-Then use the RTL helpers:
+Install optional dependencies with `pip install "pytermix[persian]"`, then:
 
 ```python
 from pytermix import rtl
@@ -181,8 +139,6 @@ print(rtl.panel("متن راست‌چین", title="وضعیت"))
 ```
 
 ## Development
-
-Clone the repository and install the development extras:
 
 ```bash
 git clone https://github.com/parsanikzad/PyTermix.git
@@ -195,10 +151,8 @@ pytest
 
 - Current published version: **0.4.0**
 - Package: [PyPI – pytermix](https://pypi.org/project/pytermix/)
-- Source code: [GitHub – parsanikzad/PyTermix](https://github.com/parsanikzad/PyTermix)
-
-PyTermix is actively evolving. APIs may expand and improve in future releases.
+- Source: [GitHub – parsanikzad/PyTermix](https://github.com/parsanikzad/PyTermix)
 
 ## License
 
-PyTermix is released under the [MIT License](LICENSE).
+MIT
