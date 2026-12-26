@@ -10,6 +10,24 @@ class TTYStream(StringIO):
         return True
 
 
+def test_dashboard_defaults_to_current_stdout(monkeypatch):
+    stream = TTYStream()
+    monkeypatch.setattr("sys.stdout", stream)
+
+    app = Dashboard("Worker")
+    status = app.add_panel("Status", "Starting")
+
+    assert app.file is stream
+
+    app.run(clear=False)
+    initial = stream.getvalue()
+    status.update("Ready")
+
+    output = stream.getvalue()[len(initial):]
+    assert "Ready" in output
+    assert "\x1b[" in output
+
+
 def test_dashboard_renders_panels_and_progress():
     stream = StringIO()
     app = Dashboard("Worker", file=stream)
