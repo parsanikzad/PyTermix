@@ -118,6 +118,33 @@ print(table(
 ))
 ```
 
+## Live dashboard (0.5.0 development)
+
+The upcoming `Dashboard` API combines panels and progress bars into one view. In an interactive terminal, updates are redrawn in place instead of printing a new dashboard below the previous one.
+
+```python
+from pytermix import Dashboard
+import time
+
+app = Dashboard("My Application")
+status = app.add_panel("Status", "Starting...")
+progress = app.add_progress("Download", total=100)
+
+app.run()
+
+for value in range(0, 101, 10):
+    with app.batch_update():
+        status.update(f"Downloading... {value}%")
+        progress.update(value)
+    time.sleep(0.2)
+
+app.stop()
+```
+
+Use `batch_update()` when changing multiple components together; the dashboard redraws once after the block. For non-interactive output streams (such as redirected logs), updates change the in-memory state without repeatedly appending snapshots. Call `refresh()` explicitly when you need another snapshot.
+
+> This API is currently under development on the `feature/dashboard-0.5.0` branch. It is not part of the published 0.4.0 package yet.
+
 ## Colors and text effects
 
 Use `paint()` with the `Color` and `Style` enums to apply ANSI colors and text styles.
