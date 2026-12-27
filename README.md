@@ -105,6 +105,26 @@ for value in range(0, 101, 10):
 app.stop()
 ```
 
+### Example output
+
+The following is a plain-text preview of the final dashboard frame. Status colors are shown without ANSI color codes so the example remains readable on GitHub mobile.
+
+```text
+┌ PyTermix Dashboard ┐
+│ Deployment Monitor  │
+└─────────────────────┘
+
+┌ API ─────────────────────────────────┐  ┌ Database ───────────────────────────┐
+│ Online                              │  │ Connected                           │
+└─────────────────────────────────────┘  └─────────────────────────────────────┘
+
+┌ Worker ─────────────────────────────┐
+│ Ready                               │
+└─────────────────────────────────────┘
+
+Deployment [████████████████████████] 100%
+```
+
 - `columns` controls how many information panels appear on each row.
 - `width` sets the dashboard layout width; when omitted, the terminal width is detected.
 - `add_status(label, value, status=...)` supports `success`, `warning`, `error`, and `info`.
