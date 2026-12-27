@@ -16,7 +16,7 @@ from .terminal import Terminal
 from .theme import PRESETS as THEMES, Theme
 from .text import bold, blue, cyan, green, red, underline, yellow
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 __all__ = ["Termi", "LiveBorder", "Dashboard", "DashboardPanel",
 "DashboardProgress", "typing", "rainbow", "wave", "particles",
 "celebration", "Terminal", "Theme", "THEMES", "Color", "Style", "paint",
